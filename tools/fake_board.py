@@ -2,6 +2,7 @@ import struct
 import time
 
 import package
+import signing
 import uart_protocol as up
 
 SLOT_B = package.SLOTS["B"]
@@ -9,7 +10,7 @@ SLOT_B_SIZE = package.SLOT_SIZE["B"]
 
 
 class FakeBoard:
-    def __init__(self, drop_ack=(), corrupt=(), junk=False):
+    def __init__(self, drop_ack=(), corrupt=(), junk=False, public_key=None):
         self.flash = bytearray(b"\xFF" * SLOT_B_SIZE)
         self.decoder = up.Decoder(up.SOF_PC)
         self.out = bytearray()
@@ -20,6 +21,7 @@ class FakeBoard:
         self.drop_ack = set(drop_ack)
         self.corrupt = set(corrupt)
         self.junk = junk
+        self.public_key = public_key
 
     def receive(self, data):
         data = bytearray(data)
@@ -64,6 +66,11 @@ class FakeBoard:
             return self.nak(f.type, f.seq, up.BAD_HEADER)
         if info["load_addr"] != SLOT_B:
             return self.nak(f.type, f.seq, up.WRONG_SLOT)
+        if self.public_key is not None:
+            if not info["signed"] or not signing.verify_bytes(
+                self.public_key, info["signature"], f.payload[:package.SIGNED_HEADER_LEN]
+            ):
+                return self.nak(f.type, f.seq, up.BAD_SIGNATURE)
         self.flash[:] = b"\xFF" * SLOT_B_SIZE
         self.erases += 1
         self.header = info
@@ -92,8 +99,12 @@ class FakeBoard:
         if self.header is None:
             return self.nak(f.type, f.seq, up.NOT_STARTED)
         size = self.header["payload_size"]
-        if package.crc32(bytes(self.flash[:size])) != self.header["payload_crc32"]:
+        payload = bytes(self.flash[:size])
+        if package.crc32(payload) != self.header["payload_crc32"]:
             return self.nak(f.type, f.seq, up.IMAGE_CRC)
+        if self.public_key is not None:
+            if package.sha256(payload) != self.header["payload_sha256"]:
+                return self.nak(f.type, f.seq, up.BAD_SIGNATURE)
         self.ack(f.type, f.seq)
 
 

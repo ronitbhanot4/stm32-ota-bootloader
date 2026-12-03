@@ -1,8 +1,8 @@
-# UART update protocol (v1 — DRAFT, needs Ronit's OK)
+# UART update protocol (v1)
 
 How the PC sends an update image (see `image_format.md`) to the bootloader over a serial cable, in small checked pieces.
 
-**Status: draft.** Ronit and Ismail both sign off before the receiver is written. Change this file first, then the code.
+**Status: active (M3–M5).** Change this file first, then both sides.
 
 ## The link
 
@@ -29,9 +29,9 @@ Biggest frame: 6 + 256 + 4 = 266 bytes.
 
 | `type` | Name | `seq` | Payload | Board does |
 |---|---|---|---|---|
-| `0x01` | `START` | 0 | The 128-byte image header | Checks the header (rules 1–4 in `image_format.md`), erases Slot B, then replies |
+| `0x01` | `START` | 0 | The 128-byte image header | Checks the header (rules 1–5 in `image_format.md`, including Ed25519 signature in M5), erases Slot B, then replies |
 | `0x02` | `DATA` | 0, 1, 2… | Next ≤256 bytes of the image payload (multiple of 4) | Writes to Slot B at offset `seq × 256` |
-| `0x03` | `END` | 0 | none | Reads Slot B back, CRC-32s `payload_size` bytes, compares with the header |
+| `0x03` | `END` | 0 | none | Reads Slot B back, verifies `payload_crc32` and (in M5) `payload_sha256` against the header |
 
 ### Board → PC
 
@@ -52,6 +52,7 @@ Why replies name the `type`: `START`, `END` and the first `DATA` all use `seq` 0
 | 6 | `FLASH_ERROR` | Erase or write failed, or the target bytes weren't erased | Give up |
 | 7 | `IMAGE_CRC` | Read-back CRC doesn't match the header | Give up |
 | 8 | `NOT_STARTED` | `DATA`/`END` before a good `START` | Give up |
+| 9 | `BAD_SIGNATURE` | Missing/invalid Ed25519 signature on `START`, or read-back SHA-256 mismatch on `END` (M5) | Give up |
 
 ## Rules
 

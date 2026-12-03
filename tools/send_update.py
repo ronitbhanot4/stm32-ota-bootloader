@@ -3,6 +3,7 @@ import sys
 import time
 
 import package
+import signing
 import uart_protocol as up
 
 TIMEOUTS = {up.START: 15.0, up.DATA: 1.0, up.END: 3.0}
@@ -45,8 +46,8 @@ def transact(port, decoder, ftype, seq, payload, timeouts, log):
     raise UpdateError(f"no good reply to {name} after {RETRIES} tries")
 
 
-def send_image(port, image, timeouts=TIMEOUTS, log=print, progress=None):
-    info = package.parse_image(image)
+def send_image(port, image, timeouts=TIMEOUTS, log=print, progress=None, public_key=None):
+    info = package.parse_image(image, public_key=public_key)
     header = image[:package.HEADER_SIZE]
     payload = image[package.HEADER_SIZE:]
     chunks = [payload[i:i + up.MAX_CHUNK] for i in range(0, len(payload), up.MAX_CHUNK)]
@@ -65,10 +66,17 @@ def send_image(port, image, timeouts=TIMEOUTS, log=print, progress=None):
     return {"chunks": len(chunks), "retries": retries, "seconds": time.monotonic() - started}
 
 
-def open_port(args):
+def open_port(args, public_key=None):
     if args.fake:
         from fake_board import FakeBoard, FakePort
-        return FakePort(FakeBoard(drop_ack=args.drop_ack, corrupt=args.corrupt, junk=args.junk))
+        return FakePort(
+            FakeBoard(
+                drop_ack=args.drop_ack,
+                corrupt=args.corrupt,
+                junk=args.junk,
+                public_key=public_key,
+            )
+        )
     try:
         import serial
     except ImportError:
@@ -92,6 +100,10 @@ def main(argv=None):
                         help="fake board: damage these DATA chunks on the wire")
     parser.add_argument("--junk", action="store_true",
                         help="fake board: send junk bytes before every reply")
+    parser.add_argument("--pubkey",
+                        help="Ed25519 public key PEM (verifies image before sending, and configures --fake board)")
+    parser.add_argument("--no-verify", action="store_true",
+                        help="skip local signature verification before sending (for negative board tests)")
     args = parser.parse_args(argv)
 
     def progress(done, total):
@@ -100,17 +112,26 @@ def main(argv=None):
             print()
 
     try:
+        pub = signing.load_public_key(args.pubkey) if args.pubkey else None
         with open(args.image, "rb") as f:
             image = f.read()
-        port = open_port(args)
+        port = open_port(args, public_key=pub)
         try:
-            stats = send_image(port, image, log=lambda m: print(f"\r  {m}"), progress=progress)
+            local_key = None if args.no_verify else pub
+            stats = send_image(
+                port,
+                image,
+                log=lambda m: print(f"\r  {m}"),
+                progress=progress,
+                public_key=local_key,
+            )
         finally:
             port.close()
-    except (UpdateError, package.ImageError, OSError) as e:
+    except (UpdateError, package.ImageError, signing.SigningError, OSError) as e:
         print(f"\nerror: {e}", file=sys.stderr)
         return 1
-    print(f"done: Slot B CRC matches ({stats['chunks']} chunks, "
+    check = "signature & CRC verified" if pub is not None else "Slot B CRC matches"
+    print(f"done: {check} ({stats['chunks']} chunks, "
           f"{stats['retries']} retries, {stats['seconds']:.1f} s)")
     return 0
 

@@ -1,6 +1,6 @@
 # OTA Bootloader — Project Tracker & Engineering Notebook
 
-**Secure STM32 firmware updates** · **Team:** Ismail Ahmed & Ronit Bhanot · **Last updated:** 2026-11-27
+**Secure STM32 firmware updates** · **Team:** Ismail Ahmed & Ronit Bhanot · **Last updated:** 2026-12-03
 
 > Living team doc. Tracks milestones, progress commits, bugs, failure-test evidence, known debt, and core concepts worth bringing to an interview.
 
@@ -58,8 +58,8 @@ Flash is split into non-overlapping regions. The STM32F4 can only erase a whole 
 | 1 | Set up and prove the board | LED blinks and `"APP A"` prints once a second; both CubeIDE projects exist | Wk 1 (15–21 Oct) | **Done** |
 | 2 | Place and jump to an app | Bootloader prints, then jumps to Slot A; breakpoints work in both projects | Wk 2 (22–28 Oct) | **Done** |
 | 3 | Receive and program a second image | App B arrives over UART, lands in Slot B, read-back CRC matches (not booted yet) | Wk 3 (29 Oct–4 Nov) | **Done** |
-| 4 | Metadata + safe trial boot | Good image becomes active; a broken one rolls back on its own | Wk 4–5 (5–18 Nov) | **Hardware checkpoint verified on Ronit’s board; commit pending** |
-| 5 | Authenticity (signatures) | Signed image installs; a 1-byte change or wrong key is rejected | Wk 6 (19–25 Nov) | **Not started** |
+| 4 | Metadata + safe trial boot | Good image becomes active; a broken one rolls back on its own | Wk 4–5 (5–18 Nov) | **Done** (`f5b7e20`) |
+| 5 | Authenticity (signatures) | Signed image installs; a 1-byte change or wrong key is rejected | Wk 6 (19–25 Nov) | **In progress (host & spec ready; device verification next)** |
 | 6 | Wi-Fi + server | Signed image downloads over Wi-Fi, trial-boots, confirms, reports status | Wk 7–8 (26 Nov–9 Dec) | **Not started** |
 | — | Failure tests + cleanup | Evidence recorded for every required test below | Wk 9 (10–16 Dec) | **Not started** |
 | — | Final demo + README | Someone else can reproduce the demo from the README | Wk 10 (17–23 Dec) | **Not started** |
@@ -92,7 +92,10 @@ Flash is split into non-overlapping regions. The STM32F4 can only erase a whole 
 - [x] **[Ronit]** Device-side M4: dual-sector `boot_meta` driver (Sectors 2–3), bootloader trial-boot state machine + IWDG watchdog, and `PENDING` metadata write on `END`
 - [x] **[Ronit]** App-side confirmation integrated with shared driver; healthy confirmation and hanging-app rollback verified on Ronit’s Nucleo.
 - [ ] **[Ismail]** Reproduce M4 hardware checkpoint after pulling the device commit.
-- [ ] **[Ronit]** Commit and push the verified M4 implementation and evidence.
+- [x] **[Ronit]** Commit and push the verified M4 implementation and evidence (`f5b7e20`).
+- [x] **[Ismail]** M5 spec & host signing: updated `shared/image_format.md` (Option A: `FLAG_SIGNED`, `payload_sha256` at bytes 32–63, Ed25519 signature over bytes 0–63) and `shared/uart_protocol.md` (`BAD_SIGNATURE = 9`); added `tools/signing.py`, signed `package.py`, `fake_board.py`, `send_update.py`, and 14 signing tests (50 total Python tests pass).
+- [ ] **[Ronit]** Device-side M5: integrate SHA-256 + Ed25519 verification in `stm32/bootloader` (verify signature on `START` before erasing Slot B, verify `payload_sha256` on `END`, return `NAK BAD_SIGNATURE` on failure).
+- [ ] **[Both]** M5 hardware checkpoint: signed App B installs and boots; 1-byte tamper, unsigned image, and wrong-key image are rejected on hardware.
 
 ---
 
@@ -102,7 +105,8 @@ Newest first. One entry per meaningful step forward, linked to its commit.
 
 | Date | What happened | Commit | Who |
 |---|---|---|---|
-| 2026-11-27 | **M4 hardware checkpoint verified:** shared dual-sector metadata, pending-on-END, three-attempt trial logic, IWDG, app confirmation, and automatic rollback. Simulated torn-record recovery and clean App A restart verified; 14 C tests and all three active build configurations passed. See M4 validation evidence below. | Pending this commit | Ronit |
+| 2026-12-03 | **M5 started (spec + host side):** finalized Option A signing layout in `shared/image_format.md` (`payload_sha256` in bytes 32–63, Ed25519 over bytes 0–63, RFC 8032 vector) and added `BAD_SIGNATURE = 9` in `shared/uart_protocol.md`. Added `tools/signing.py` (keygen, PEM I/O, C header export, RFC 8032 self-test), signed packaging/verification in `tools/package.py`, signature enforcement in `tools/fake_board.py`, `--pubkey` in `tools/send_update.py`, and 14 new unit tests in `tools/test_signing.py` (50/50 Python tests pass). | Pending | Ismail |
+| 2026-11-27 | **M4 hardware checkpoint verified:** shared dual-sector metadata, pending-on-END, three-attempt trial logic, IWDG, app confirmation, and automatic rollback. Simulated torn-record recovery and clean App A restart verified; 14 C tests and all three active build configurations passed. See M4 validation evidence below. | `f5b7e20` | Ronit |
 | 2026-11-22 | Metadata host tools and 13 tests delivered; app watchdog refresh and hanging-test option prepared. | `f575d0f` | Ismail |
 | 2026-11-22 | **M3 verified on both boards + M4 started:** repeated M3 UART update on Ismail's board (`app_b.ota`, 8,568 bytes, CRC `0xB68CF200`, clean `ACK` on `END`). Wrote and agreed on [`shared/metadata.md`](../shared/metadata.md) (dual-sector ping-pong `BootMeta` in Sectors 2–3, trial-boot state machine, ~4 s IWDG). | `b2111d4` | Ismail |
 | 2026-11-14 | **M3 done (device side):** bootloader receives App B over UART and writes it to Slot B; `END` re-reads Slot B and verifies CRC-32 against the header. Holding the blue USER button at reset enters update mode. Added `crc32.c`, `flash_slot_b.c` (erases sectors 6–7, writes 4-byte words, refuses addresses outside Slot B), `update_frame.c`, `update_image.c`, `update_session.c` (re-ACKs resent chunks without double-writing), `update_uart.c`. Matches `shared/uart_protocol.md` reason codes 1–8. | `f276934` | Ronit |
