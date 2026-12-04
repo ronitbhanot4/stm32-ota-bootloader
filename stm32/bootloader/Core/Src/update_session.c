@@ -2,6 +2,8 @@
 #include "flash_slot_b.h"
 #include "crc32.h"
 #include "boot_meta_flash.h"
+#include <string.h>
+#include "crypto/bearssl/inc/bearssl_hash.h"
 
 #define SLOT_B_BASE  0x08040000u
 #define CHUNK_SIZE   256u
@@ -130,6 +132,29 @@ uint8_t update_session_end(const UpdateSession *session,
     if (actual_crc != session->image.payload_crc32) {
         return 7u;  // IMAGE_CRC
     }
+
+    br_sha256_context hash;
+    uint8_t actual_sha256[32];
+
+    br_sha256_init(&hash);
+
+    uint32_t offset = 0u;
+
+    while (offset < session->image.payload_size) {
+        uint32_t remaining = session->image.payload_size - offset;
+        size_t chunk = remaining < CHUNK_SIZE ? remaining : CHUNK_SIZE;
+
+        br_sha256_update(&hash, image + offset, chunk);
+        offset += (uint32_t)chunk;
+    }
+
+    br_sha256_out(&hash, actual_sha256);
+
+    if (memcmp(actual_sha256, session->image.payload_sha256,
+               sizeof actual_sha256) != 0) {
+        return 9u;  // BAD_SIGNATURE: payload differs from signed digest.
+    }
+
 
     BootMeta metadata;
 

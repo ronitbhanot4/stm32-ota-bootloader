@@ -277,3 +277,28 @@ Once Milestone 4 works, the IMU Logger becomes a real application in Slot A: rel
 - `tools/` — Python packager, UART sender, fake board, and unit tests
 - `esp32/` — XIAO ESP32-C3 UART link test (M6 Wi-Fi client goes here)
 - `docs/` — this tracker and future failure-test evidence
+
+## M5 device verification — 2026-12-04
+
+Ronit's implementation and hardware verification passed; commit/push and
+Ismail's independent hardware reproduction remain pending.
+
+- START verifies the Ed25519 signature before metadata changes or Slot B erase.
+- END checks the flashed payload's SHA-256 against the signed header before
+  saving PENDING metadata.
+- Unsigned, wrong-key, and altered-header images returned BAD_SIGNATURE.
+  The complete metadata/App A/App B region remained byte-for-byte unchanged.
+- A deliberately inconsistent signed image passed START and DATA but failed
+  END with BAD_SIGNATURE. Metadata and App A remained unchanged.
+- Valid signed App B version 6 transferred in 46 chunks with zero retries
+  (4.7 seconds), trial-booted, and confirmed itself.
+- Latest metadata: sequence 16, active B, B CONFIRMED with zero attempts;
+  confirmed App A preserved.
+- Validation: 50 Python tests; 4 Ed25519, 4 SHA-256, and 6 C header-authentication
+  checks passed.
+- Bootloader uses -Os to fit the 32 KB region: text 22,436 bytes plus
+  44 bytes initialized data. Crypto is excluded from app Debug and SlotB builds.
+- Dependencies: Monocypher 4.0.3 and BearSSL 0.6; upstream licenses retained.
+- Scope: authentication during UART installation. Boot-time signature
+  revalidation and anti-rollback version enforcement are not implemented.
+- Current signing key is for development only; replace before deployment.
