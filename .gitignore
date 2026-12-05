@@ -64,3 +64,8 @@ __pycache__/
 *.pem
 *.key
 keys/
+
+# Local video files & scripts
+*.mp4
+*.srt
+docs/m4_m5_video_script.md
