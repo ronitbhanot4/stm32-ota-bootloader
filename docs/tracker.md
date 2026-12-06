@@ -1,6 +1,6 @@
 # OTA Bootloader — Project Tracker & Engineering Notebook
 
-**Secure STM32 firmware updates** · **Team:** Ismail Ahmed & Ronit Bhanot · **Last updated:** 2026-12-03
+**Secure STM32 firmware updates** · **Team:** Ismail Ahmed & Ronit Bhanot · **Last updated:** 2026-12-05
 
 > Living team doc. Tracks milestones, progress commits, bugs, failure-test evidence, known debt, and core concepts worth bringing to an interview.
 
@@ -18,12 +18,12 @@ An STM32 that can receive new firmware, reject damaged or fake images, trial-boo
 | Integrity check | CRC-32 (IEEE 802.3 / `zlib.crc32`) | Catches accidental corruption (flipped bit, dropped byte) |
 | Authenticity check | Digital signature (Ed25519, tested library) | Proves the image came from us; never write custom crypto |
 | Safety net | Watchdog + automatic rollback | A new app that hangs gets reset and replaced by the last good slot |
-| Toolchain | STM32CubeIDE (HAL), Arduino IDE (ESP32), Python 3 (host tools), Go (update server) | Free, fast bring-up with HAL, Go stdlib HTTP server for M6 |
+| Toolchain | STM32CubeIDE (HAL), Arduino IDE (ESP32), Python 3 (host tools & update server) | Free, fast bring-up with HAL; Python stdlib HTTP server directly reuses `tools/package.py` & `tools/signing.py` |
 | Version control | GitHub, one clear commit per milestone | Rule: don't start the next milestone until the current one is verified and committed |
 
 **Ownership:**
 - **Ronit** leads the device side (bootloader, flash driver, UART receiver, metadata/watchdog).
-- **Ismail** leads the host & server side (Python packager and UART sender, Go update server, ESP32 download protocol).
+- **Ismail** leads the host & server side (Python packager and UART sender, Python HTTP range update server, ESP32 download client & protocol).
 - **Both** build, review, and test every milestone together so either teammate can explain the entire system end-to-end.
 
 ### Why a bootloader at all
@@ -59,8 +59,8 @@ Flash is split into non-overlapping regions. The STM32F4 can only erase a whole 
 | 2 | Place and jump to an app | Bootloader prints, then jumps to Slot A; breakpoints work in both projects | Wk 2 (22–28 Oct) | **Done** |
 | 3 | Receive and program a second image | App B arrives over UART, lands in Slot B, read-back CRC matches (not booted yet) | Wk 3 (29 Oct–4 Nov) | **Done** |
 | 4 | Metadata + safe trial boot | Good image becomes active; a broken one rolls back on its own | Wk 4–5 (5–18 Nov) | **Done** (`f5b7e20`) |
-| 5 | Authenticity (signatures) | Signed image installs; a 1-byte change or wrong key is rejected | Wk 6 (19–25 Nov) | **In progress (host & spec ready; device verification next)** |
-| 6 | Wi-Fi + server | Signed image downloads over Wi-Fi, trial-boots, confirms, reports status | Wk 7–8 (26 Nov–9 Dec) | **Not started** |
+| 5 | Authenticity (signatures) | Signed image installs; a 1-byte change or wrong key is rejected | Wk 6 (19–25 Nov) | **Done** (`b628125`) |
+| 6 | Wi-Fi + server | Signed image downloads over Wi-Fi, trial-boots, confirms, reports status | Wk 7–8 (26 Nov–9 Dec) | **In progress (Ismail's server, spec & ESP32 client ready; STM32 USART1 hook next)** |
 | — | Failure tests + cleanup | Evidence recorded for every required test below | Wk 9 (10–16 Dec) | **Not started** |
 | — | Final demo + README | Someone else can reproduce the demo from the README | Wk 10 (17–23 Dec) | **Not started** |
 
@@ -94,8 +94,11 @@ Flash is split into non-overlapping regions. The STM32F4 can only erase a whole 
 - [ ] **[Ismail]** Reproduce M4 hardware checkpoint after pulling the device commit.
 - [x] **[Ronit]** Commit and push the verified M4 implementation and evidence (`f5b7e20`).
 - [x] **[Ismail]** M5 spec & host signing: updated `shared/image_format.md` (Option A: `FLAG_SIGNED`, `payload_sha256` at bytes 32–63, Ed25519 signature over bytes 0–63) and `shared/uart_protocol.md` (`BAD_SIGNATURE = 9`); added `tools/signing.py`, signed `package.py`, `fake_board.py`, `send_update.py`, and 14 signing tests (50 total Python tests pass).
-- [ ] **[Ronit]** Device-side M5: integrate SHA-256 + Ed25519 verification in `stm32/bootloader` (verify signature on `START` before erasing Slot B, verify `payload_sha256` on `END`, return `NAK BAD_SIGNATURE` on failure).
-- [ ] **[Both]** M5 hardware checkpoint: signed App B installs and boots; 1-byte tamper, unsigned image, and wrong-key image are rejected on hardware.
+- [x] **[Ronit]** Device-side M5: integrated Monocypher Ed25519 + BearSSL SHA-256 verification in `stm32/bootloader` and verified signed/unsigned/wrong-key/tampered updates on hardware (`b628125`).
+- [ ] **[Ismail]** Reproduce M5 hardware checkpoint on Ismail's board (optional if rolling directly into M6 Wi-Fi hardware checkpoint).
+- [x] **[Ismail]** M6 spec, Python server & ESP32-C3 client: wrote [`shared/ota_server_protocol.md`](../shared/ota_server_protocol.md), implemented stdlib Python HTTP Range server ([`server/ota_server.py`](../server/ota_server.py)), host HTTP-to-UART relay simulator ([`server/wifi_relay.py`](../server/wifi_relay.py)), 12 server/end-to-end tests ([`server/test_ota_server.py`](../server/test_ota_server.py)), and XIAO ESP32-C3 Wi-Fi OTA client ([`esp32/ota_client/`](../esp32/ota_client/)) compile-verified with `arduino-cli` (`esp32:esp32:XIAO_ESP32C3`).
+- [ ] **[Ronit]** Device-side M6: enable `USART1` (PA9 TX / PA10 RX, 115200 8N1) in `stm32/bootloader` `run_update_mode()` (keeping `USART2` for debug logs), optionally auto-reboot after `ACK END`, and optionally print confirmation line on `USART1` from `stm32/app`.
+- [ ] **[Both]** M6 hardware checkpoint: signed App B downloads over Wi-Fi from `server/ota_server.py` through the XIAO ESP32-C3 into STM32 Slot B, trial-boots, confirms, and reports status to `POST /status`.
 
 ---
 
@@ -105,7 +108,9 @@ Newest first. One entry per meaningful step forward, linked to its commit.
 
 | Date | What happened | Commit | Who |
 |---|---|---|---|
-| 2026-12-03 | **M5 started (spec + host side):** finalized Option A signing layout in `shared/image_format.md` (`payload_sha256` in bytes 32–63, Ed25519 over bytes 0–63, RFC 8032 vector) and added `BAD_SIGNATURE = 9` in `shared/uart_protocol.md`. Added `tools/signing.py` (keygen, PEM I/O, C header export, RFC 8032 self-test), signed packaging/verification in `tools/package.py`, signature enforcement in `tools/fake_board.py`, `--pubkey` in `tools/send_update.py`, and 14 new unit tests in `tools/test_signing.py` (50/50 Python tests pass). | Pending | Ismail |
+| 2026-12-05 | **M6 host, server & ESP32 client ready (Ismail's part):** kept the update server in Python stdlib (zero extra toolchain; directly reuses `tools/package.py` & `tools/signing.py`). Added [`shared/ota_server_protocol.md`](../shared/ota_server_protocol.md), [`server/ota_server.py`](../server/ota_server.py) (`/health`, `/manifest`, `/firmware.ota` with RFC 9110 `Range`/`206`/`416`, `POST`/`GET /status`), [`server/wifi_relay.py`](../server/wifi_relay.py), 12 tests in [`server/test_ota_server.py`](../server/test_ota_server.py) (62/62 Python tests pass), and [`esp32/ota_client/`](../esp32/ota_client/). Verified live signed v7 transfer via `ota_server.py` + `wifi_relay.py --fake` (46 UART chunks, 13 HTTP 206 ranges, 0 retries, 0.13 s) and flashed/booted `esp32/ota_client` on XIAO ESP32-C3 (`COM4`, CRC-32 self-test `0xCBF43926` passed; caught and fixed Wi-Fi retry Bug 2). | Pending | Ismail |
+| 2026-12-04 | **M5 device verification complete:** integrated Monocypher 4.0.3 Ed25519 + BearSSL 0.6 SHA-256 in `stm32/bootloader` (`-Os`, 22.4 KB text). Verified signed App B v6 update, and rejected unsigned, wrong-key, altered-header, and tampered-payload images with `BAD_SIGNATURE`. | `b628125` | Ronit |
+| 2026-12-03 | **M5 started (spec + host side):** finalized Option A signing layout in `shared/image_format.md` (`payload_sha256` in bytes 32–63, Ed25519 over bytes 0–63, RFC 8032 vector) and added `BAD_SIGNATURE = 9` in `shared/uart_protocol.md`. Added `tools/signing.py` (keygen, PEM I/O, C header export, RFC 8032 self-test), signed packaging/verification in `tools/package.py`, signature enforcement in `tools/fake_board.py`, `--pubkey` in `tools/send_update.py`, and 14 new unit tests in `tools/test_signing.py` (50/50 Python tests pass). | `0b2127b` | Ismail |
 | 2026-11-27 | **M4 hardware checkpoint verified:** shared dual-sector metadata, pending-on-END, three-attempt trial logic, IWDG, app confirmation, and automatic rollback. Simulated torn-record recovery and clean App A restart verified; 14 C tests and all three active build configurations passed. See M4 validation evidence below. | `f5b7e20` | Ronit |
 | 2026-11-22 | Metadata host tools and 13 tests delivered; app watchdog refresh and hanging-test option prepared. | `f575d0f` | Ismail |
 | 2026-11-22 | **M3 verified on both boards + M4 started:** repeated M3 UART update on Ismail's board (`app_b.ota`, 8,568 bytes, CRC `0xB68CF200`, clean `ACK` on `END`). Wrote and agreed on [`shared/metadata.md`](../shared/metadata.md) (dual-sector ping-pong `BootMeta` in Sectors 2–3, trial-boot state machine, ~4 s IWDG). | `b2111d4` | Ismail |
@@ -157,6 +162,12 @@ A working demo proves little; a bug we diagnosed and explained proves we can deb
 - **Fix:** Breakpoints view → **Remove All**, set only the single needed breakpoint, and start a fresh debug session. Confirmed via Run to Line (`Ctrl+R`): halted at `main.c:139` (`0x08000646`).
 - **Lesson:** An MCU running from flash has a small, fixed pool of hardware breakpoints (6 on Cortex-M4) — clear stale workspace breakpoints before debugging a different project.
 
+### Bug 2 — ESP32-C3 Wi-Fi retry rejected with `wifi:sta is connecting, cannot set config` (2026-12-05)
+- **Symptom:** On XIAO ESP32-C3 (`COM4`), after an initial Wi-Fi connection attempt timed out (15 s) in `setup()`, triggering a subsequent `ensure_wifi()` call (via the `m` command) printed `E (21005) wifi:sta is connecting, cannot set config` from ESP-IDF and failed to reconfigure the station.
+- **Root cause:** `WiFi.begin()` on ESP32 starts an asynchronous STA connection state machine that keeps attempting to associate in the background even after the sketch's 15 s polling loop returns. Calling `WiFi.begin(ssid, pass)` again while STA is still in the connecting state causes ESP-IDF to reject the new config.
+- **Fix:** Call `WiFi.disconnect(false)` followed by a 50 ms delay before `WiFi.begin(WIFI_SSID, WIFI_PASSWORD)` in `ensure_wifi()` ([`esp32/ota_client/ota_client.ino`](../esp32/ota_client/ota_client.ino)) so any stale in-flight connection attempt is cleanly cancelled before reconnecting.
+- **Lesson:** On ESP32, a connection timeout in user code does not stop the underlying Wi-Fi STA state machine — always explicitly cancel (`WiFi.disconnect(false)`) before retrying `WiFi.begin()`.
+
 ### Watchlist — where bugs are most likely to show up
 - Erasing the sector the running bootloader lives in *(mitigation: strict address-range checks before every erase/write)*
 - Jumping to the app without relocating `VTOR`, causing interrupts to land in the bootloader
@@ -198,7 +209,7 @@ If power dies while writing *"Slot B is now active"*, a half-written record coul
 ### Update delivery pipeline
 - **Packager (`tools/package.py`):** prepends the 128-byte header (`magic`, `fw_version`, `payload_size`, `payload_crc32`, `load_addr`, `header_crc32`, and reserved `signature` space) and pads the payload with `0xFF` to a 4-byte boundary.
 - **Serial sender (`tools/send_update.py`, M3):** streams numbered ≤256-byte frames over UART (`START` / `DATA` / `END`), each with its own CRC-32, waiting for an `ACK` naming the frame type before sending the next chunk.
-- **Update server (Go, M6):** hosts the current signed image, serves a JSON manifest (version, size, signature), and supports HTTP byte-range requests so the ESP32-C3 can pull 1 KB chunks and resume cleanly after dropouts.
+- **Update server (`server/ota_server.py`, Python stdlib, M6):** hosts the current signed `.ota` image, serves a JSON manifest derived directly from the image header (`/manifest`), supports HTTP byte-range requests (`/firmware.ota`, `206 Partial Content`) so the ESP32-C3 can pull 1 KB chunks and resume cleanly after dropouts, and records device status reports (`POST`/`GET /status`).
 
 ---
 
@@ -257,7 +268,7 @@ Breaking the system on purpose and proving it recovers is the real demo. Record 
 - **CubeIDE configuration:** commit intentional app/bootloader `.project` and `.cproject` changes needed for shared sources and portable links. Keep unrelated board_test, debugger, and per-machine settings out of the M4 commit; do not discard needed build configuration.
 - **`.gitignore` key protection (done):** blocks `*.pem`, `*.key`, and `keys/` (`18ee3f0`), verified ahead of M5.
 - **192 KB limit enforced twice (done):** both app linker scripts (`LENGTH = 192K`) and `tools/package.py` reject oversized binaries.
-- **Repo layout note:** uses `stm32/`, `esp32/`, `shared/`, `tools/`, `docs/`. Decide where the M6 Go update server will live (e.g., `server/`) before starting M6.
+- **Repo layout note (done):** M6 Python update server and end-to-end tests live in `server/`; ESP32 Wi-Fi OTA client lives in `esp32/ota_client/` (`secrets.h` gitignored).
 
 ---
 
@@ -273,9 +284,10 @@ Once Milestone 4 works, the IMU Logger becomes a real application in Slot A: rel
 - `stm32/bootloader/` — custom bootloader (`0x08000000`, 32 KB)
 - `stm32/app/` — application project with Slot A (`0x08010000`) and Slot B (`0x08040000`) build configs
 - `stm32/board_test/` — legacy M1 bring-up project (scheduled for deletion)
-- `shared/` — byte-level specs ([`image_format.md`](../shared/image_format.md), [`uart_protocol.md`](../shared/uart_protocol.md), [`metadata.md`](../shared/metadata.md))
-- `tools/` — Python packager, UART sender, fake board, and unit tests
-- `esp32/` — XIAO ESP32-C3 UART link test (M6 Wi-Fi client goes here)
+- `shared/` — byte-level specs ([`image_format.md`](../shared/image_format.md), [`uart_protocol.md`](../shared/uart_protocol.md), [`metadata.md`](../shared/metadata.md), [`ota_server_protocol.md`](../shared/ota_server_protocol.md)), shared C CRC/metadata/crypto code
+- `tools/` — Python packager, Ed25519 signing CLI, UART sender, fake board, and unit tests
+- `server/` — Python stdlib HTTP byte-range update server (`ota_server.py`), host Wi-Fi-to-UART relay (`wifi_relay.py`), and unit/e2e tests (`test_ota_server.py`)
+- `esp32/` — XIAO ESP32-C3 UART link test (`esp32_uart_test/`) and M6 Wi-Fi OTA client (`ota_client/`)
 - `docs/` — this tracker and future failure-test evidence
 
 ## M5 device verification — 2026-12-04

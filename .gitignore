@@ -65,6 +65,10 @@ __pycache__/
 *.key
 keys/
 
+# ESP32 Wi-Fi credentials & local server status logs (Milestone 6)
+esp32/**/secrets.h
+server/*.jsonl
+
 # Local video files & scripts
 *.mp4
 *.srt
