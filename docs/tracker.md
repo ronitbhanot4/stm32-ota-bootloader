@@ -60,7 +60,7 @@ Flash is split into non-overlapping regions. The STM32F4 can only erase a whole 
 | 3 | Receive and program a second image | App B arrives over UART, lands in Slot B, read-back CRC matches (not booted yet) | Wk 3 (29 Oct–4 Nov) | **Done** |
 | 4 | Metadata + safe trial boot | Good image becomes active; a broken one rolls back on its own | Wk 4–5 (5–18 Nov) | **Done** (`f5b7e20`) |
 | 5 | Authenticity (signatures) | Signed image installs; a 1-byte change or wrong key is rejected | Wk 6 (19–25 Nov) | **Done** (`b628125`) |
-| 6 | Wi-Fi + server | Signed image downloads over Wi-Fi, trial-boots, confirms, reports status | Wk 7–8 (26 Nov–9 Dec) | **In progress (Ismail's server, spec & ESP32 client ready; STM32 USART1 hook next)** |
+| 6 | Wi-Fi + server | Signed image downloads over Wi-Fi, trial-boots, confirms, reports status | Wk 7–8 (26 Nov–9 Dec) | **Done on Ronit's hardware** (`60a7b5e`; evidence in this commit) |
 | — | Failure tests + cleanup | Evidence recorded for every required test below | Wk 9 (10–16 Dec) | **Not started** |
 | — | Final demo + README | Someone else can reproduce the demo from the README | Wk 10 (17–23 Dec) | **Not started** |
 
@@ -97,8 +97,8 @@ Flash is split into non-overlapping regions. The STM32F4 can only erase a whole 
 - [x] **[Ronit]** Device-side M5: integrated Monocypher Ed25519 + BearSSL SHA-256 verification in `stm32/bootloader` and verified signed/unsigned/wrong-key/tampered updates on hardware (`b628125`).
 - [ ] **[Ismail]** Reproduce M5 hardware checkpoint on Ismail's board (optional if rolling directly into M6 Wi-Fi hardware checkpoint).
 - [x] **[Ismail]** M6 spec, Python server & ESP32-C3 client: wrote [`shared/ota_server_protocol.md`](../shared/ota_server_protocol.md), implemented stdlib Python HTTP Range server ([`server/ota_server.py`](../server/ota_server.py)), host HTTP-to-UART relay simulator ([`server/wifi_relay.py`](../server/wifi_relay.py)), 12 server/end-to-end tests ([`server/test_ota_server.py`](../server/test_ota_server.py)), and XIAO ESP32-C3 Wi-Fi OTA client ([`esp32/ota_client/`](../esp32/ota_client/)) compile-verified with `arduino-cli` (`esp32:esp32:XIAO_ESP32C3`).
-- [ ] **[Ronit]** Device-side M6: enable `USART1` (PA9 TX / PA10 RX, 115200 8N1) in `stm32/bootloader` `run_update_mode()` (keeping `USART2` for debug logs), optionally auto-reboot after `ACK END`, and optionally print confirmation line on `USART1` from `stm32/app`.
-- [ ] **[Both]** M6 hardware checkpoint: signed App B downloads over Wi-Fi from `server/ota_server.py` through the XIAO ESP32-C3 into STM32 Slot B, trial-boots, confirms, and reports status to `POST /status`.
+- [x] **[Ronit]** Device-side M6: enable `USART1` (PA9 TX / PA10 RX, 115200 8N1) in `stm32/bootloader` `run_update_mode()` (keeping `USART2` for debug logs), optionally auto-reboot after `ACK END`, and optionally print confirmation line on `USART1` from `stm32/app`.
+- [x] **[Both]** M6 hardware checkpoint: signed App B downloads over Wi-Fi from `server/ota_server.py` through the XIAO ESP32-C3 into STM32 Slot B, trial-boots, confirms, and reports status to `POST /status`.
 
 ---
 
@@ -327,3 +327,30 @@ Ismail's independent hardware reproduction remain pending.
 - XIAO ESP32-C3 sketch compiled successfully.
 - ESP32 upload, real Wi-Fi connectivity, and full hardware update/status
   verification remain pending. M6 is not complete.
+
+## M6 hardware verification — 2026-12-07
+
+Verified on Ronit's NUCLEO-F411RE and XIAO ESP32-C3 using implementation
+commit `60a7b5e` and Ismail's server/client contribution `ebde379`.
+
+- Signed App B v7: 11,812 payload bytes, CRC-32 `0xEAA8135F`,
+  SHA-256 prefix `1ad68c15d919`.
+- Wi-Fi delivery: 47 UART chunks, 13 HTTP ranges, zero UART retries,
+  END ACK received in 4.2 seconds.
+- STM32 automatically reset after END ACK, trial-booted, and sent
+  `APP B CONFIRMED` after successful metadata confirmation.
+- Server recorded state `confirmed`, version 7, and 47/47 chunks.
+  Evidence: [m6_status.json](evidence/m6_status.json).
+- Copy 0: sequence 19, active B, B TRIAL with two attempts remaining.
+- Copy 1: sequence 20, active B, B CONFIRMED with zero attempts;
+  App A remained CONFIRMED. Payload size and CRC matched v7.
+- Test setup deliberately installed sequence 17 selecting confirmed A
+  and marking B BAD, programming only metadata sector 2. This was manual
+  test preparation, not an automatic rollback.
+- Fixed ESP32 confirmation classification to require exactly
+  `APP B CONFIRMED`, preventing `APP A CONFIRMED` from reporting success.
+- All 62 Python tests and bootloader/app builds passed before hardware testing.
+
+M1-M6 implementation checkpoints are complete on Ronit's setup.
+Independent partner reproduction, remaining failure tests, cleanup,
+and final reproducible demo documentation remain separate follow-up work.

@@ -1,0 +1,96 @@
+{
+  "devices": {
+    "xiao-esp32c3-01": {
+      "timestamp": "2026-12-07T05:44:57Z",
+      "device_id": "xiao-esp32c3-01",
+      "state": "confirmed",
+      "fw_version": 7,
+      "chunks_done": 47,
+      "chunks_total": 47,
+      "detail": "APP B CONFIRMED"
+    }
+  },
+  "events": [
+    {
+      "timestamp": "2026-12-07T05:42:35Z",
+      "device_id": "xiao-esp32c3-01",
+      "state": "idle",
+      "detail": "booted IP=192.168.2.54"
+    },
+    {
+      "timestamp": "2026-12-07T05:44:21Z",
+      "device_id": "xiao-esp32c3-01",
+      "state": "idle",
+      "detail": "booted IP=192.168.2.54"
+    },
+    {
+      "timestamp": "2026-12-07T05:44:52Z",
+      "device_id": "xiao-esp32c3-01",
+      "state": "checking",
+      "detail": "fetching manifest"
+    },
+    {
+      "timestamp": "2026-12-07T05:44:52Z",
+      "device_id": "xiao-esp32c3-01",
+      "state": "downloading",
+      "fw_version": 7,
+      "chunks_done": 0,
+      "chunks_total": 47,
+      "detail": "slot B (11812 bytes)"
+    },
+    {
+      "timestamp": "2026-12-07T05:44:54Z",
+      "device_id": "xiao-esp32c3-01",
+      "state": "flashing",
+      "fw_version": 7,
+      "chunks_done": 0,
+      "chunks_total": 47,
+      "detail": "START ACKed, streaming payload"
+    },
+    {
+      "timestamp": "2026-12-07T05:44:55Z",
+      "device_id": "xiao-esp32c3-01",
+      "state": "flashing",
+      "fw_version": 7,
+      "chunks_done": 16,
+      "chunks_total": 47,
+      "detail": "streaming"
+    },
+    {
+      "timestamp": "2026-12-07T05:44:55Z",
+      "device_id": "xiao-esp32c3-01",
+      "state": "flashing",
+      "fw_version": 7,
+      "chunks_done": 32,
+      "chunks_total": 47,
+      "detail": "streaming"
+    },
+    {
+      "timestamp": "2026-12-07T05:44:56Z",
+      "device_id": "xiao-esp32c3-01",
+      "state": "flashing",
+      "fw_version": 7,
+      "chunks_done": 47,
+      "chunks_total": 47,
+      "detail": "streaming"
+    },
+    {
+      "timestamp": "2026-12-07T05:44:56Z",
+      "device_id": "xiao-esp32c3-01",
+      "state": "flashed",
+      "fw_version": 7,
+      "chunks_done": 47,
+      "chunks_total": 47,
+      "detail": "END ACKed in 4.2s (13 HTTP ranges, 0 UART retries)"
+    },
+    {
+      "timestamp": "2026-12-07T05:44:57Z",
+      "device_id": "xiao-esp32c3-01",
+      "state": "confirmed",
+      "fw_version": 7,
+      "chunks_done": 47,
+      "chunks_total": 47,
+      "detail": "APP B CONFIRMED"
+    }
+  ]
+}
