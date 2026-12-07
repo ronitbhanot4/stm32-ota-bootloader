@@ -51,6 +51,7 @@
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
+UART_HandleTypeDef huart1;
 extern uint32_t g_pfnVectors[];
 /* USER CODE END PV */
 
@@ -64,6 +65,32 @@ static void MX_USART2_UART_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+static void init_update_uart(void)
+{
+    __HAL_RCC_GPIOA_CLK_ENABLE();
+    __HAL_RCC_USART1_CLK_ENABLE();
+
+    GPIO_InitTypeDef gpio = {0};
+    gpio.Pin = GPIO_PIN_9 | GPIO_PIN_10;
+    gpio.Mode = GPIO_MODE_AF_PP;
+    gpio.Pull = GPIO_PULLUP;
+    gpio.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
+    gpio.Alternate = GPIO_AF7_USART1;
+    HAL_GPIO_Init(GPIOA, &gpio);
+
+    huart1.Instance = USART1;
+    huart1.Init.BaudRate = 115200;
+    huart1.Init.WordLength = UART_WORDLENGTH_8B;
+    huart1.Init.StopBits = UART_STOPBITS_1;
+    huart1.Init.Parity = UART_PARITY_NONE;
+    huart1.Init.Mode = UART_MODE_TX_RX;
+    huart1.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+    huart1.Init.OverSampling = UART_OVERSAMPLING_16;
+
+    if (HAL_UART_Init(&huart1) != HAL_OK) {
+        Error_Handler();
+    }
+}
 static bool boot_confirm(void)
 {
     uint32_t vector_address = (uint32_t)(uintptr_t)g_pfnVectors;
@@ -132,6 +159,7 @@ int main(void)
   MX_GPIO_Init();
   MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
+  init_update_uart();
 #ifdef APP_SIMULATE_HANG
   {
     const char msg[] = APP_NAME " (HANGING TEST - skipping confirm)\r\n";
@@ -150,7 +178,15 @@ int main(void)
       while (1) {
           __NOP();
       }
-  }  /* USER CODE END 2 */
+  }
+
+  IWDG->KR = 0xAAAAU;
+
+  const char confirmed[] = APP_NAME " CONFIRMED\r\n";
+  HAL_UART_Transmit(&huart1, (uint8_t *)confirmed,
+                    sizeof confirmed - 1u, 100u);
+
+  /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */

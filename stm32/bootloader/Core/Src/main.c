@@ -54,6 +54,7 @@
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
+UART_HandleTypeDef huart1;
 
 /* USER CODE END PV */
 
@@ -67,6 +68,32 @@ static void MX_USART2_UART_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+static void init_update_uart(void)
+{
+    __HAL_RCC_GPIOA_CLK_ENABLE();
+    __HAL_RCC_USART1_CLK_ENABLE();
+
+    GPIO_InitTypeDef gpio = {0};
+    gpio.Pin = GPIO_PIN_9 | GPIO_PIN_10;
+    gpio.Mode = GPIO_MODE_AF_PP;
+    gpio.Pull = GPIO_PULLUP;
+    gpio.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
+    gpio.Alternate = GPIO_AF7_USART1;
+    HAL_GPIO_Init(GPIOA, &gpio);
+
+    huart1.Instance = USART1;
+    huart1.Init.BaudRate = 115200;
+    huart1.Init.WordLength = UART_WORDLENGTH_8B;
+    huart1.Init.StopBits = UART_STOPBITS_1;
+    huart1.Init.Parity = UART_PARITY_NONE;
+    huart1.Init.Mode = UART_MODE_TX_RX;
+    huart1.Init.HwFlowCtl = UART_HWCONTROL_NONE;
+    huart1.Init.OverSampling = UART_OVERSAMPLING_16;
+
+    if (HAL_UART_Init(&huart1) != HAL_OK) {
+        Error_Handler();
+    }
+}
 static void print(const char *s)
 {
   HAL_UART_Transmit(&huart2, (uint8_t *)s, strlen(s), 100);
@@ -120,6 +147,7 @@ static void jump_to_app(uint32_t address, uint32_t size)
 
   print("BOOT: jumping to app\r\n");
 
+  HAL_UART_DeInit(&huart1);
   HAL_UART_DeInit(&huart2);
   HAL_RCC_DeInit();
   HAL_DeInit();
@@ -308,7 +336,7 @@ static void run_update_mode(void)
         size_t size;
         UpdateFrame frame;
 
-        if (!update_uart_read_frame(&huart2, buffer, &size)) {
+        if (!update_uart_read_frame(&huart1, buffer, &size)) {
             continue;
         }
 
@@ -335,7 +363,13 @@ static void run_update_mode(void)
             }
         }
 
-        update_uart_send_reply(&huart2, frame.type, frame.seq, reason);
+        bool reply_sent = update_uart_send_reply(
+            &huart1, frame.type, frame.seq, reason);
+
+        if (reply_sent && frame.type == 0x03u && reason == 0u) {
+            HAL_Delay(100u);
+            NVIC_SystemReset();
+        }
     }
 }
 
@@ -372,6 +406,8 @@ int main(void)
   MX_GPIO_Init();
   MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
+  init_update_uart();
+
 
 
   if (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_RESET) {

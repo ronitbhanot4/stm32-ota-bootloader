@@ -314,3 +314,16 @@ Ismail's independent hardware reproduction remain pending.
 - Scope: authentication during UART installation. Boot-time signature
   revalidation and anti-rollback version enforcement are not implemented.
 - Current signing key is for development only; replace before deployment.
+
+## M6 device integration checkpoint — 2026-12-07
+
+- Bootloader update frames and replies moved to USART1 on PA9/PA10;
+  USART2 remains available for logs.
+- Successful END ACK transmission triggers an automatic reset.
+- App sends APP A/B CONFIRMED over USART1 after boot_confirm succeeds.
+- ESP32 requires the exact APP B CONFIRMED message to report success.
+- Bootloader Debug, App Debug, and App SlotB builds passed.
+- All 50 tools tests and 12 server tests passed.
+- XIAO ESP32-C3 sketch compiled successfully.
+- ESP32 upload, real Wi-Fi connectivity, and full hardware update/status
+  verification remain pending. M6 is not complete.

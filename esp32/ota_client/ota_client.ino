@@ -387,7 +387,7 @@ static void listen_for_boot_confirmation(uint32_t fw_version, uint32_t total_chu
                 line.trim();
                 if (line.length() > 0) {
                     Serial.printf("[STM32] %s\n", line.c_str());
-                    if (line.indexOf("APP B") >= 0 || line.indexOf("CONFIRMED") >= 0) {
+                    if (line == "APP B CONFIRMED") {
                         post_status("confirmed", fw_version, total_chunks, total_chunks, line);
                         return;
                     }
